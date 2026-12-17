@@ -1,6 +1,27 @@
 'use strict';
 // «РукUP» — интерфейс. Одностраничное приложение без сторонних библиотек.
 const $root = document.getElementById('root');
+function theme() {
+  let pref;
+  try { pref = localStorage.getItem('rukup-theme'); } catch {}
+  return pref === 'dark' || pref === 'light' ? pref : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+function setTheme(mode) {
+  document.documentElement.dataset.theme = mode;
+  document.querySelector('meta[name=theme-color]').setAttribute('content', mode === 'dark' ? '#111317' : '#f4f5f7');
+  try { localStorage.setItem('rukup-theme', mode); } catch {}
+  document.querySelectorAll('.theme-toggle').forEach(button => {
+    button.textContent = mode === 'dark' ? 'Светлая тема' : 'Тёмная тема';
+    button.setAttribute('aria-label', button.textContent);
+  });
+}
+function themeButton(extra = '') {
+  return h('button', { type:'button', class: 'theme-toggle ' + extra, onclick: () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark') }, document.documentElement.dataset.theme === 'dark' ? 'Светлая тема' : 'Тёмная тема');
+}
+function logo() {
+  return h('div', { class:'logo' }, h('span', { class:'brand-icon', 'aria-hidden':'true' }, '↑'), 'Рук', h('b', {}, 'UP'));
+}
+setTheme(theme());
 const S = { me: null, cfg: null, token: null, tab: 'practice', mob: 'center', ws: null, wsOk: false, hand: null, hands: [], tutors: [], online: 0, tutorSubject: '', call: null, invite: null, waiting: null, chatWith: null, discSubject: 'Математика' };
 try { S.token = localStorage.getItem('rukup-token'); } catch { /* хранилище недоступно */ }
 
@@ -55,7 +76,7 @@ function connect() {
   };
 }
 setInterval(() => Hub.send({ t: 'ping' }), 25000);
-function refreshTutors() { clearTimeout(tutorsTimer); tutorsTimer = setTimeout(async () => { try { const r = await api('GET', '/tutors' + (S.tutorSubject ? '?subject=' + encodeURIComponent(S.tutorSubject) : '')); S.tutors = r.tutors; renderRight(); } catch { /* не критично */ } }, 200); }
+function refreshTutors() { clearTimeout(tutorsTimer); tutorsTimer = setTimeout(async () => { try { const r = await api('GET', '/tutors' + (S.tutorSubject ? '?subject=' + encodeURIComponent(S.tutorSubject) : '')); S.tutors = r.tutors; if (!S.call) renderRight(); } catch { /* не критично */ } }, 200); }
 function onWs(m) {
   switch (m.t) {
     case 'ready': S.wsOk = true; wsRetry = 1000; if (S.hand && S.me.role === 'student') Hub.send({ t: 'hand', subject: S.hand.subject, topic: S.hand.topic }); break;
@@ -93,7 +114,7 @@ function authScreen(mode = 'login') {
     } catch (ex) { err.textContent = ex.message; }
   };
   $root.replaceChildren(h('div', { class: 'auth' }, h('form', { class: 'modal glass', onsubmit: submit },
-    h('div', { class: 'logo', style: 'font-size:30px' }, '✋ Рук', h('b', {}, 'UP')),
+    logo(), themeButton('auth-theme'),
     h('p', { class: 'muted' }, 'Подними руку — и репетитор поможет. Практика, дисциплины и занятия в одном месте.'),
     h('div', { class: 'tabs' }, h('button', { type: 'button', class: mode === 'login' ? 'on' : '', onclick: () => authScreen('login') }, 'Вход'), h('button', { type: 'button', class: mode === 'reg' ? 'on' : '', onclick: () => authScreen('reg') }, 'Регистрация')),
     h('label', {}, 'Логин', f.login), mode === 'reg' ? h('label', {}, 'Видимое имя (фамилию писать не нужно)', f.name) : null,
@@ -103,7 +124,7 @@ function authScreen(mode = 'login') {
 }
 async function guestScreen() {
   const list = h('div', { class: 'grid' });
-  $root.replaceChildren(h('div', { class: 'app' }, h('div', { class: 'top glass' }, h('div', { class: 'logo' }, '✋ Рук', h('b', {}, 'UP')), h('span', { class: 'sp' }), h('button', { class: 'primary', onclick: () => authScreen('login') }, 'Войти')),
+  $root.replaceChildren(h('div', { class: 'app' }, h('div', { class: 'top glass' }, logo(), h('span', { class: 'sp' }), themeButton(), h('button', { class: 'primary', onclick: () => authScreen('login') }, 'Войти')),
     h('div', { class: 'center glass' }, h('div', { class: 'scroll' }, h('h2', {}, 'Пользователи платформы'), h('p', { class: 'muted' }, 'Гость видит каталог. Чтобы поднять руку или проводить занятия, войдите.'), list))));
   const r = await tryDo(() => api('GET', '/users'));
   if (r) list.append(...r.users.map((u) => userCard(u, null)));
@@ -114,7 +135,7 @@ function roleScreen() {
   const subj = h('div', { class: 'subj' }, S.cfg.subjects.map((s) => h('label', {}, h('input', { type: 'checkbox', value: s }), s)));
   const pick = (r) => { role = r; btns.forEach((b, i) => b.classList.toggle('on', (i === 0) === (r === 'student'))); box.replaceChildren(...(r === 'student' ? [h('label', {}, 'Ваш класс', grade), h('p', { class: 'small warn' }, 'Класс потом нельзя изменить самому: он сам вырастет 1 сентября. Исправить ошибку может только админ.')] : [h('p', { class: 'small muted' }, 'Отметьте предметы, по которым готовы заниматься. Руки учеников вы увидите только по этим предметам.'), subj])); };
   const btns = [h('button', { type: 'button', onclick: () => pick('student') }, h('b', {}, '🎒 Я ученик'), h('span', { class: 'small muted' }, 'Поднимаю руку и учусь')), h('button', { type: 'button', onclick: () => pick('tutor') }, h('b', {}, '🎓 Я репетитор'), h('span', { class: 'small muted' }, 'Помогаю ученикам'))];
-  $root.replaceChildren(h('div', { class: 'auth' }, h('div', { class: 'modal glass' }, h('h2', {}, `Здравствуйте, ${S.me.name}!`), h('p', { class: 'muted' }, 'Выберите роль. Изменить её потом нельзя.'), h('div', { class: 'rolepick' }, btns), box, err,
+  $root.replaceChildren(h('div', { class: 'auth' }, h('div', { class: 'modal glass' }, themeButton('auth-theme'), h('h2', {}, `Здравствуйте, ${S.me.name}!`), h('p', { class: 'muted' }, 'Выберите роль. Изменить её потом нельзя.'), h('div', { class: 'rolepick' }, btns), box, err,
     h('button', { class: 'primary', onclick: async () => { err.textContent = ''; if (!role) { err.textContent = 'Выберите роль'; return; } try { const r = await api('POST', '/role', role === 'student' ? { role, grade: Number(grade.value) } : { role, subjects: [...subj.querySelectorAll('input:checked')].map((i) => i.value) }); S.me = r.user; enter(); } catch (e) { err.textContent = e.message; } } }, 'Продолжить'),
     h('button', { onclick: () => logout() }, 'Выйти'))));
 }
@@ -140,23 +161,23 @@ async function reloadMe() { const r = await tryDo(() => api('GET', '/me')); if (
 
 /* ---------- каркас ---------- */
 const E = {};
-const TABS = [['practice', '📝', 'Практика'], ['disc', '🧰', 'Дисциплины'], ['sites', '🌐', 'Сайты'], ['chat', '💬', 'Чат'], ['leaders', '🏆', 'Лидеры'], ['users', '👥', 'Пользователи'], ['profile', '👤', 'Профиль']];
+const TABS = [['practice', '▤', 'Практика'], ['disc', '▦', 'Дисциплины'], ['sites', '↗', 'Сайты'], ['chat', '◫', 'Чат'], ['leaders', '☆', 'Лидеры'], ['users', '♧', 'Пользователи'], ['profile', '○', 'Профиль']];
 function buildShell() {
   E.nav = h('nav', { class: 'nav', 'aria-label': 'Разделы' }); E.who = h('div', { class: 'row who' }); E.left = h('aside', { class: 'side left glass' }); E.center = h('main', { class: 'center glass' }); E.right = h('aside', { class: 'side right glass' });
   E.shell = h('div', { class: 'shell' }, E.left, E.center, E.right); E.mnav = h('nav', { class: 'mnav glass', 'aria-label': 'Меню' }); E.fab = h('div', {});
-  $root.replaceChildren(h('div', { class: 'app' }, h('header', { class: 'top glass' }, h('div', { class: 'logo' }, '✋ Рук', h('b', {}, 'UP')), E.nav, E.who), E.shell, E.mnav), E.fab);
+  $root.replaceChildren(h('div', { class: 'app workspace' }, h('header', { class: 'top glass' }, logo(), h('span', { class:'sp' }), E.who, themeButton()), E.nav, E.shell, E.mnav), E.fab);
   render();
 }
 function render() { renderTop(); renderLeft(); renderCenter(); renderRight(); renderFab(); }
 function setTab(t) { if (S.work && S.work.stop) S.work.stop(); S.tab = t; S.mob = 'center'; S.work = null; render(); }
-function tabsList() { const t = TABS.slice(); if (S.call) t.unshift(['lesson', '🎧', 'Занятие']); if (S.me.admin) t.push(['admin', '🛠', 'Открытый код']); return t; }
+function tabsList() { const t = TABS.slice(); if (S.call) t.unshift(['lesson', '◉', 'Занятие']); if (S.me.admin) t.push(['admin', '⌘', 'Открытый код']); return t; }
 function renderTop() {
   if (!E.nav) return;
-  E.nav.replaceChildren(...tabsList().map(([id, , title]) => h('button', { class: (S.tab === id ? 'on ' : '') + (id === 'admin' ? 'adm' : ''), onclick: () => setTab(id) }, title)));
+  E.nav.replaceChildren(...tabsList().map(([id, icon, title]) => h('button', { class: (S.tab === id ? 'on ' : '') + (id === 'admin' ? 'adm' : ''), onclick: () => setTab(id), 'aria-current': S.tab === id ? 'page' : null }, h('span', {class:'nav-icon','aria-hidden':'true'}, icon), title)));
   E.who.replaceChildren(S.me.role !== 'admin' ? h('span', { class: 'chip', title: 'Учебный кошелёк' }, money(S.me.balance)) : '', h('span', { class: 'chip' + (S.me.admin ? ' admin' : '') }, S.me.name));
-  const leftLabel = S.me.role === 'tutor' ? ['left', '✋', `Руки${S.hands.length ? ' ' + S.hands.length : ''}`] : S.hand ? ['left', '✋', 'Моя рука'] : null;
-  const items = [...(leftLabel ? [leftLabel] : []), ['right', S.call ? '🎧' : '🎓', S.call ? 'Звонок' : 'Репетиторы'], ...tabsList()];
-  E.mnav.replaceChildren(...items.map(([id, ic, title]) => h('button', { class: (id === 'left' || id === 'right' ? S.mob === id : S.mob === 'center' && S.tab === id) ? 'on' : '', onclick: () => { if (id === 'left' || id === 'right') { S.mob = id; render(); } else setTab(id); } }, h('span', {}, ic), title)));
+  const leftLabel = S.me.role === 'tutor' ? ['left', '↑', `Руки${S.hands.length ? ' ' + S.hands.length : ''}`] : S.hand ? ['left', '↑', 'Моя рука'] : null;
+  const items = [...(leftLabel ? [leftLabel] : []), ['right', S.call ? '◉' : '○', S.call ? 'Звонок' : 'Репетиторы'], ...tabsList()];
+  E.mnav.replaceChildren(...items.map(([id, ic, title]) => h('button', { class: ((id === 'left' || id === 'right' ? S.mob === id : S.mob === 'center' && S.tab === id) ? 'on ' : '') + (id === 'admin' ? 'adm' : ''), onclick: () => { if (id === 'left' || id === 'right') { S.mob = id; render(); } else setTab(id); } }, h('span', {}, ic), title)));
   E.shell.dataset.m = S.mob;
 }
 
@@ -170,14 +191,14 @@ function renderLeft() {
   if (!show) { if (S.mob === 'left') { S.mob = 'center'; E.shell.dataset.m = 'center'; } return; }
   if (me.role === 'student') {
     const hd = S.hand;
-    E.left.replaceChildren(h('div', { class: 'head' }, h('h3', {}, '✋ Рука поднята')), h('div', { class: 'scroll' },
+    E.left.replaceChildren(h('div', { class: 'head' }, h('h3', {}, 'Рука поднята')), h('div', { class: 'scroll' },
       h('div', { class: 'card' }, h('div', { class: 'name' }, hd.subject), hd.topic ? h('div', { class: 'small' }, hd.topic) : h('div', { class: 'small muted' }, 'Тема не указана')),
       h('div', { class: 'card' }, h('div', { class: 'muted small' }, 'Поднято рук по предмету'), h('div', { class: 'stat' }, hd.hands)),
       h('div', { class: 'card' }, h('div', { class: 'muted small' }, 'Свободных репетиторов'), h('div', { class: 'stat' }, hd.tutors)),
       h('p', { class: 'small muted' }, hd.tutors ? 'Ждите: репетитор выберет вас и пригласит на занятие. Окно с приглашением появится по центру экрана.' : 'Сейчас по этому предмету нет свободных репетиторов. Рука останется поднятой, пока вы её не опустите.'),
       h('button', { class: 'danger', onclick: () => Hub.send({ t: 'unhand' }) }, 'Опустить руку')));
   } else {
-    E.left.replaceChildren(h('div', { class: 'head' }, h('h3', {}, '✋ Руки учеников'), h('span', { class: 'sp' }), h('span', { class: 'chip' }, S.hands.length)), h('div', { class: 'scroll' },
+    E.left.replaceChildren(h('div', { class: 'head' }, h('h3', {}, 'Руки учеников'), h('span', { class: 'sp' }), h('span', { class: 'chip' }, S.hands.length)), h('div', { class: 'scroll' },
       S.call ? h('div', { class: 'empty' }, 'Вы на занятии. Новые руки появятся после его завершения.') : S.hands.length ? S.hands.map((x) => h('div', { class: 'card click', tabindex: 0, role: 'button', onclick: () => inviteDialog(x), onkeydown: (e) => { if (e.key === 'Enter') inviteDialog(x); } },
         h('div', { class: 'row' }, h('span', { class: 'name grow' }, x.name), h('span', { class: 'chip' }, x.gradeLabel)),
         h('div', { class: 'chips' }, h('span', { class: 'chip on' }, x.subject), h('span', { class: 'chip' }, stars(x.rating)), h('span', { class: 'chip' }, `${x.lessons} ${plural(x.lessons, 'занятие', 'занятия', 'занятий')}`)),
@@ -210,7 +231,7 @@ function showInvite(m) {
 function renderFab() {
   if (!E.fab) return;
   const show = S.me.role === 'student' && !S.hand && !S.call && !S.work;
-  E.fab.replaceChildren(show ? h('button', { class: 'primary hand-fab', onclick: handDialog }, '✋ Поднять руку') : '');
+  E.fab.replaceChildren(show ? h('button', { class: 'primary hand-fab', onclick: handDialog }, '↑ Поднять руку') : '');
 }
 function handDialog() {
   const subj = h('select', {}, S.cfg.subjects.map((s) => h('option', {}, s))), topic = h('input', { placeholder: 'Например: не понимаю задачу на проценты', maxlength: 120 });
@@ -229,8 +250,8 @@ function userCard(u, onclick) {
 function renderRight() {
   if (!E.right) return;
   if (S.call) return renderCallPanel();
-  const sel = h('select', { style: 'width:auto;max-width:150px', 'aria-label': 'Предмет', onchange: (e) => { S.tutorSubject = e.target.value; refreshTutors(); } }, h('option', { value: '' }, 'Все предметы'), S.cfg.subjects.map((s) => h('option', { value: s, selected: s === S.tutorSubject }, s)));
-  E.right.replaceChildren(h('div', { class: 'head' }, h('h3', {}, '🎓 Репетиторы онлайн'), h('span', { class: 'sp' }), sel), h('div', { class: 'scroll' },
+  const sel = h('select', { 'aria-label': 'Предмет', onchange: (e) => { S.tutorSubject = e.target.value; refreshTutors(); } }, h('option', { value: '' }, 'Все предметы'), S.cfg.subjects.map((s) => h('option', { value: s, selected: s === S.tutorSubject }, s)));
+  E.right.replaceChildren(h('div', { class: 'head tutor-head' }, h('h3', {}, 'Репетиторы онлайн'), sel), h('div', { class: 'scroll' },
     S.tutors.length ? S.tutors.map((t) => userCard(t, () => showProfile(t.id))) : h('div', { class: 'empty' }, 'Сейчас репетиторов в сети нет'),
     S.me.role === 'student' ? h('p', { class: 'small muted' }, 'Занятие начинает репетитор. Поднимите руку — и свободный репетитор пригласит вас.') : null));
 }
@@ -323,7 +344,7 @@ function endCallUi(m) {
 /* ---------- центр ---------- */
 async function renderCenter() {
   if (!E.center) return;
-  const page = h('div', { class: 'scroll' });
+  const page = h('div', { class: 'scroll' + (S.tab === 'admin' ? ' admin-view' : '') });
   E.center.replaceChildren(page);
   const tab = S.tab;
   let kids;
@@ -342,9 +363,10 @@ async function practicePage() {
   out.push(h('h2', {}, 'Практика'), h('p', { class: 'muted' }, 'Работы олимпиадного уровня: 5 задач, 1 час 30 минут, максимум 7 баллов. Ответ краткий, но чтобы его получить, нужно полное решение. Попытка одна.'));
   if (me.role === 'student') {
     if (r.graduate) out.push(h('div', { class: 'card' }, 'Вы выпускник: работы платформы рассчитаны на 7–11 классы и вам недоступны. Работы от репетиторов, дисциплины и сайты остаются.'));
-    else out.push(h('h3', {}, `Работы для вашего класса (${r.grade})`), h('div', { class: 'grid' }, r.works.map((w) => h('div', { class: 'card click', tabindex: 0, role: 'button', onclick: () => startWork(w), onkeydown: (e) => { if (e.key === 'Enter') startWork(w); } },
-      h('div', { class: 'row' }, h('span', { class: 'chip on' }, w.subject), h('span', { class: 'sp' }), w.state === 'done' ? h('span', { class: 'chip' }, `${String(w.score).replace('.', ',')} из ${w.max}`) : w.state === 'going' ? h('span', { class: 'chip', style: 'color:var(--warn)' }, 'идёт') : h('span', { class: 'chip' }, 'не начата')),
-      h('div', { class: 'name' }, w.title), h('div', { class: 'small muted' }, `${w.tasks} задач · ${w.minutes} минут`)))));
+    else out.push(h('h3', {}, `Работы для вашего класса (${r.grade})`), h('div', { class: 'work-list' }, r.works.map((w) => h('article', { class: 'work-row' },
+      h('div', {class:'work-info'}, h('h3', {}, w.subject), h('div', { class: 'small muted' }, w.title), h('div', {class:'work-meta'}, `${w.tasks} задач · ${w.minutes} минут`)),
+      h('span', { class: 'chip work-state' + (w.state === 'going' ? ' on' : '') }, w.state === 'done' ? `${String(w.score).replace('.', ',')} из ${w.max}` : w.state === 'going' ? 'В процессе' : 'Не начата'),
+      h('button', {class: w.state === 'done' ? '' : 'primary', onclick: () => startWork(w), 'aria-label': (w.state === 'new' ? 'Начать' : w.state === 'going' ? 'Продолжить' : 'Открыть') + ' — ' + w.subject }, w.state === 'new' ? 'Начать' : w.state === 'going' ? 'Продолжить' : 'Открыть')))));
   } else if (r.works.length) {
     out.push(h('h3', {}, 'Работы платформы'), h('p', { class: 'small muted' }, 'Выполнять работы могут только ученики своего класса, поэтому задания здесь не показываются.'), h('div', { class: 'tablewrap' }, h('table', {}, h('tr', {}, ['Класс', 'Предмет', 'Работа'].map((t) => h('th', {}, t))), r.works.map((w) => h('tr', {}, h('td', {}, w.grade), h('td', {}, w.subject), h('td', {}, w.title))))));
   }

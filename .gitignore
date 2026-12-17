@@ -1,4 +1,8 @@
-node_modules/
+__pycache__/
+*.pyc
+.venv/
 data/
-test/result.json
 certs/
+.env
+test/result.json
+node_modules/

@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: rukup
+    runtime: python
+    plan: free
+    region: frankfurt
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: python main.py
+    healthCheckPath: /api/config
+    envVars:
+      - key: PUBLIC
+        value: "1"
+      - key: WEB_CONCURRENCY
+        value: "1"

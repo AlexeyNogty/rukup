@@ -21,10 +21,10 @@ function h(tag, attrs, ...kids) {
 // opts.onOp(op) — вызывается для каждого действия, чтобы передать его собеседнику; apply(op) — применить чужое действие.
 class Board {
   constructor(opts = {}) {
-    this.opts = opts; this.items = []; this.color = '#1a1f45'; this.width = 3; this.tool = 'pen'; this.cur = null; this.ratio = opts.ratio || 0.6;
+    this.opts = opts; this.items = []; this.color = '#17191f'; this.width = 3; this.tool = 'pen'; this.cur = null; this.ratio = opts.ratio || 0.6;
     this.canvas = h('canvas', {});
     this.wrap = h('div', { class: 'board' }, this.canvas);
-    const colors = ['#1a1f45', '#e5484d', '#2f7bf6', '#1f9d63', '#f59f00'];
+    const colors = ['#17191f', '#626a78', '#185ee8', '#99b9ff', '#c8cbd2'];
     this.toolBtns = {};
     const tool = (id, label, title) => (this.toolBtns[id] = h('button', { class: 'sm', title, onclick: () => this.setTool(id) }, label));
     this.el = h('div', { class: 'col' },
